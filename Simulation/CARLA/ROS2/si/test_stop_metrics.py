@@ -151,3 +151,11 @@ def test_verdict_fails_a_stop_that_leaves_the_lane():
     bent = ([(0.0, 0.0), (240.0, 0.0), (340.0, 10.0)], 1.75)
     v = s.verdict(FAULT, _stamps(FAULT + 0.05), _ack(FAULT + 0.05), _rows(), 200.0, lane=bent)
     assert v.startswith("SI_STOP_FAIL reason=left_lane max_lane_offset_m=2.")
+
+
+def test_fault_point_is_the_first_sample_after_the_fault_at_its_height():
+    # ROS (t, x, y, speed) rows; the point is in CARLA coordinates (y negated).
+    rows = [(0.0, 1.0, 2.0, 12.0), (1.0, 3.0, 4.0, 12.0), (2.0, 5.0, 6.0, 12.0)]
+    heights = [10.0, 10.5, 11.0]
+    assert s.fault_point(0.5, rows, heights) == (3.0, -4.0, 10.5)
+    assert s.fault_point(3.0, rows, heights) is None

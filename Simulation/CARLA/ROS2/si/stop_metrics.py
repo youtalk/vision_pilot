@@ -76,6 +76,17 @@ def stop_budget_m(max_latency_ms):
 MAX_STOP_M = stop_budget_m(MAX_LATENCY_S * 1000.0)
 
 
+def fault_point(fault_at, rows, heights):
+    """CARLA (x, y, z) of the first row at or after the fault, or None. rows are
+    (t, x, y, speed) in ROS coordinates (CARLA y negated), heights[i] is the z of
+    rows[i]. The lane lookup needs the height: where the road crosses over another
+    road, a lookup at the wrong height finds the other road."""
+    for (t, x, y, _), z in zip(rows, heights):
+        if t >= fault_at:
+            return x, -y, z
+    return None
+
+
 def lane_offsets(points, centre):
     """Distance from each (x, y) point to the polyline centre [(x, y), ...]."""
     def seg(p, a, b):

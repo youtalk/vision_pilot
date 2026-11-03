@@ -25,8 +25,8 @@ kill route:
 The stop-distance budget is derived from the same figure (stop_metrics).
 
 The stop must also stay in its lane. The lane comes from the CARLA map: the
-centre line of the lane the ego was in at the fault. Odometry is in ROS
-coordinates, which are CARLA's with y negated.
+centre line of the lane the ego was in at the fault, looked up at the ego's
+height. Odometry is in ROS coordinates, which are CARLA's with y negated.
 
 first_si_ack_ms is the first /carla/hero/ackermann_control_cmd at or below
 -2.5 m/s^2 after the fault, which is the bench arbiter forwarding the CR52
@@ -43,20 +43,20 @@ from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from autoware_control_msgs.msg import Control
 from ackermann_msgs.msg import AckermannDriveStamped
-from stop_metrics import verdict
+from stop_metrics import fault_point, verdict
 
 CARLA = ("127.0.0.1", 2000)
 
 
-def fault_lane(fault_at, rows, length_m=100):
+def fault_lane(fault_at, rows, heights, length_m=100):
     """(centre line, half width) of the ego's lane at the fault, in ROS coordinates."""
     import carla
-    post = [r for r in rows if r[0] >= fault_at]
-    if not post:
+    p = fault_point(fault_at, rows, heights)
+    if p is None:
         return None
     client = carla.Client(*CARLA)
     client.set_timeout(10.0)
-    w = client.get_world().get_map().get_waypoint(carla.Location(post[0][1], -post[0][2], 0.5))
+    w = client.get_world().get_map().get_waypoint(carla.Location(*p))
     half = w.lane_width / 2
     centre = []
     for _ in range(length_m):
@@ -72,7 +72,7 @@ def fault_lane(fault_at, rows, length_m=100):
 class Gate(Node):
     def __init__(self, t_fault):
         super().__init__("si_stop_gate")
-        self.t_fault = t_fault; self.raw_stamps = []; self.rows = []; self.ack = []
+        self.t_fault = t_fault; self.raw_stamps = []; self.rows = []; self.heights = []; self.ack = []
         self.create_subscription(Control, "/control/trajectory_follower/control_cmd_raw", self.on_raw, 10)
         self.create_subscription(Odometry, "/localization/kinematic_state", self.on_odom, 10)
         self.create_subscription(AckermannDriveStamped, "/carla/hero/ackermann_control_cmd", self.on_ack, 10)
@@ -82,6 +82,7 @@ class Gate(Node):
 
     def on_odom(self, m):
         self.rows.append((time.time(), m.pose.pose.position.x, m.pose.pose.position.y, m.twist.twist.linear.x))
+        self.heights.append(m.pose.pose.position.z)
 
     def on_ack(self, m):
         self.ack.append((time.time(), float(m.drive.acceleration)))
@@ -101,7 +102,7 @@ def main():
     while time.time() < end:
         rclpy.spin_once(g, timeout_sec=0.1)
     try:
-        lane = fault_lane(a.fault_at, g.rows)
+        lane = fault_lane(a.fault_at, g.rows, g.heights)
         line = verdict(a.fault_at, g.raw_stamps, g.ack, g.rows, a.max_latency_ms, lane=lane)
     except RuntimeError as exc:     # the CARLA client's timeout
         line = f"SI_STOP_FAIL reason=no_lane_map {exc}"
