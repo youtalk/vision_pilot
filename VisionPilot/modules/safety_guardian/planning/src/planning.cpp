@@ -51,6 +51,17 @@ Plan Planner::compute_plan(
     // Longitudinal Planner
     double acceleration = longitudinal_planner.compute_acceleration(kappa, ego_v, has_cipo, cipo_v, cipo_distance);
 
+    // Stop latch: once nearly stopped behind a close CIPO, keep braking even if
+    // the camera loses the CIPO at close range. Release only when the CIPO is
+    // tracked again, beyond the arm distance, and moving away.
+    constexpr double LATCH_ARM_M = 15.0;  // the standstill gap s0 (12 m) + 3 m
+    if (ego_v < 1.0 && has_cipo && cipo_distance < LATCH_ARM_M)
+        stop_latched_ = true;
+    else if (stop_latched_ && has_cipo && cipo_distance > LATCH_ARM_M && cipo_v > 0.5)
+        stop_latched_ = false;
+    if (stop_latched_)
+        acceleration = std::min(acceleration, -1.0);
+
     Eigen::VectorXd v_schedule(N);
     {
         double v_plan = ego_v;
