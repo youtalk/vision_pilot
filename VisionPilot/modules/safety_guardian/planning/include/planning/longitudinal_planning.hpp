@@ -10,7 +10,9 @@ public:
         double a     = 1.5;    // max comfortable acceleration  (m/s²)
         double b     = 3.0;    // comfortable deceleration      (m/s²)
         double T     = 1.5;    // desired time-headway          (s)
-        double s0    = 2.0;    // minimum gap at standstill     (m)
+        // The camera cannot measure a lead closer than about 8 m: the bottom of
+        // its box leaves the image. Stop where the gap is still measurable.
+        double s0    = 12.0;   // minimum gap at standstill     (m)
         double delta = 4.0;    // free-road acceleration exponent
         double mu = 0.2;
         double g = 9.81;

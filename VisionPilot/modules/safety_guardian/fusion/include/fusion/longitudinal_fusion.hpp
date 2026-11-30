@@ -82,7 +82,9 @@ public:
         float d_max_m              = 150.f;
         float dt_s                 = 0.10f;   // nominal dt; overridden per-call
         // Keep small (MRPT uses 0.03 m). Large values cause particle drift → bad velocity.
-        float process_noise_dist_m  = 2.0f;
+        // 0.3 lets the velocity explain the distance change, so the closing speed
+        // to a stopped car converges about 6 m earlier than with 2.0.
+        float process_noise_dist_m  = 0.3f;
         float process_noise_vel_ms  = 0.50f;
         // AD noise is scaled by confidence: tight when flag_prob≈1, loose when flag_prob≈threshold.
         // at p=1.00 → stddev = autodrive_noise_min_m  (AD dominates)

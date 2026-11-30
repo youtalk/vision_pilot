@@ -51,6 +51,8 @@ private:
     double prev_kappa_     = 0.0;
     double dkappa_filt_    = 0.0;   // EMA-filtered d(kappa)/ds
     bool   has_prev_kappa_ = false;
+
+    bool   stop_latched_   = false;  // see the stop latch in compute_plan()
 };
 
 #endif //VISIONPILOT_PLANNING_HPP
