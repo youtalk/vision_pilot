@@ -207,9 +207,10 @@ LongitudinalFusion::select_cipo(const std::vector<models::Detection>& dets) cons
         std::vector<cv::Point2f> corners_src = {cv::Point2f(d.x1, d.y2), cv::Point2f(d.x2, d.y2)}, corners_dst;
         cv::perspectiveTransform(corners_src, corners_dst, H_);
         const float phys_width = std::abs(corners_dst[1].y - corners_dst[0].y);
-        // Plausible motor vehicle width: 0.7m (motorcycle) to 3.6m (bus/truck)
-        // Discard flat road textures / grass tufts (< 0.7m) or multi-lane artifacts (> 3.6m)
-        if (phys_width < 0.7f || phys_width > 3.6f) {
+        // Plausible motor vehicle width: 0.7m (motorcycle) to 6.5m (a car parked across
+        // the lane shows its full length, measured 4.5-6.4m on a sedan up to 95m away).
+        // Discard flat road textures / grass tufts (< 0.7m) or multi-lane artifacts (> 6.5m)
+        if (phys_width < 0.7f || phys_width > 6.5f) {
             if (cfg_.debug) {
                 VP_INFO("[CIPO-DBG] Rejecting unphysical width: cls=%d score=%.2f w_phys=%.2fm",
                         d.class_id, d.score, phys_width);
@@ -218,9 +219,11 @@ LongitudinalFusion::select_cipo(const std::vector<models::Detection>& dets) cons
         }
 
         // Lane corridor gating:
-        // Class 1 (in-lane lead): must be within ego lane corridor (|y_lateral| <= 2.0m)
+        // Class 1 (in-lane lead): must be within ego lane corridor (|y_lateral| <= 2.0m,
+        //   plus 0.01m per metre of range: on a curve the ego lane drifts sideways ahead of
+        //   the straight corridor, and a car in the lane 90m out projected 2.0-2.3m off)
         // Class 2 (cut-in): must be in adjacent lane corridor (1.0m < |y_lateral| <= 4.5m)
-        if (d.class_id == 1 && std::abs(y_lat) > 2.0f) continue;
+        if (d.class_id == 1 && std::abs(y_lat) > 2.0f + 0.01f * x_fwd) continue;
         if (d.class_id == 2 && (std::abs(y_lat) < 1.0f || std::abs(y_lat) > 4.5f)) continue;
 
         const float dist = std::sqrt(x_fwd * x_fwd + y_lat * y_lat);
