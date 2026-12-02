@@ -66,11 +66,11 @@ BRAKE_A = 3.0
 BRAKE_K = 1.2
 
 
-def stop_budget_m(max_latency_ms):
-    return float(math.ceil(
-        CRUISE_MPS * (max_latency_ms / 1000.0 + RAMP_S)
-        + BRAKE_K * CRUISE_MPS ** 2 / (2 * BRAKE_A)
-    ))
+def stop_budget_m(max_latency_ms, cruise_mps=CRUISE_MPS):
+    # round: 1.2 * 400 / 6 is a hair over 80 in floating point, and ceil would add a metre
+    return float(math.ceil(round(
+        cruise_mps * (max_latency_ms / 1000.0 + RAMP_S)
+        + BRAKE_K * cruise_mps ** 2 / (2 * BRAKE_A), 6)))
 
 
 MAX_STOP_M = stop_budget_m(MAX_LATENCY_S * 1000.0)

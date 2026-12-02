@@ -127,6 +127,12 @@ def test_the_stop_budget_follows_the_latency_budget():
     assert s.MAX_STOP_M == s.stop_budget_m(700)
 
 
+def test_stop_budget_follows_the_cruise_speed():
+    # The twin highway run cruises at 20 m/s: 20 * (0.7 + 0.5) + 1.2 * 400 / 6 = 104 m.
+    assert [s.stop_budget_m(ms, 20.0) for ms in (700, 800, 1300)] == [104.0, 106.0, 116.0]
+    assert s.stop_budget_m(700, s.CRUISE_MPS) == s.MAX_STOP_M
+
+
 def test_verdict_judges_the_stop_distance_by_its_own_latency_budget():
     # Board 2, 2026-10-06: a slow-route stop of 46.26 m, inside 1300 ms.
     far = _rows(decel=1.8)          # 40 m of braking from 12 m/s

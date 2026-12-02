@@ -43,7 +43,7 @@ from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from autoware_control_msgs.msg import Control
 from ackermann_msgs.msg import AckermannDriveStamped
-from stop_metrics import fault_point, verdict
+from stop_metrics import CRUISE_MPS, fault_point, stop_budget_m, verdict
 
 CARLA = ("127.0.0.1", 2000)
 
@@ -95,6 +95,8 @@ def main():
     # that brakes weakly from the first instant apart from one whose braking
     # builds up over seconds. The two have different causes, so write the
     # samples out and let the shape of the speed trace answer it.
+    p.add_argument("--cruise-mps", type=float, default=CRUISE_MPS,
+                   help="the speed before the fault, for the stop distance budget")
     p.add_argument("--trace", help="write the odometry and command samples to this CSV")
     a = p.parse_args()
     rclpy.init(); g = Gate(a.fault_at)
@@ -102,8 +104,11 @@ def main():
     while time.time() < end:
         rclpy.spin_once(g, timeout_sec=0.1)
     try:
-        lane = fault_lane(a.fault_at, g.rows, g.heights)
-        line = verdict(a.fault_at, g.raw_stamps, g.ack, g.rows, a.max_latency_ms, lane=lane)
+        budget = stop_budget_m(a.max_latency_ms, a.cruise_mps)
+        # The centre line must reach past the stop: a stop beyond its end reads as an offset.
+        lane = fault_lane(a.fault_at, g.rows, g.heights, length_m=int(budget) + 50)
+        line = verdict(a.fault_at, g.raw_stamps, g.ack, g.rows, a.max_latency_ms,
+                       max_stop_m=budget, lane=lane)
     except RuntimeError as exc:     # the CARLA client's timeout
         line = f"SI_STOP_FAIL reason=no_lane_map {exc}"
     print(line)
