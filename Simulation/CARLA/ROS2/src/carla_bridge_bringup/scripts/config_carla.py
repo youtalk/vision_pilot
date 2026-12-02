@@ -8,6 +8,7 @@ crosses the host/container boundary (host<->container DDS delivery proved unreli
 
 Sensors are enabled for CARLA's native --ros2 (camera published by the server itself).
 The spawn point comes from the rig JSON ("spawn_index"); SPAWN_INDEX env overrides.
+SPAWN_XODR=<road>,<lane>,<s> overrides both with a road position of the OpenDRIVE map.
 """
 
 import argparse
@@ -35,6 +36,14 @@ def _check_versions(client):
         logging.info("CARLA client/server version %s", server_ver)
 
 
+def parse_spawn_xodr(text):
+    """'<road>,<lane>,<s>' -> (road, lane, s). Raises ValueError for anything else."""
+    parts = text.split(",")
+    if len(parts) != 3:
+        raise ValueError("SPAWN_XODR wants <road>,<lane>,<s>, got {!r}".format(text))
+    return int(parts[0]), int(parts[1]), float(parts[2])
+
+
 def _setup_vehicle(world, config):
     logging.debug("Spawning vehicle: {}".format(config.get("type")))
 
@@ -58,31 +67,41 @@ def _setup_vehicle(world, config):
                 "vehicle blueprint %s has no attribute '%s'; skipping", bp.id, key
             )
 
-    spawn_points = map_.get_spawn_points()
-    for i in range(len(spawn_points)):
-        waypt = map_.get_waypoint(spawn_points[i].location)
-        logging.debug(
-            "Spawn Point {}: road {} lane {} section {}".format(
-                i, waypt.road_id, waypt.lane_id, waypt.section_id
+    xodr = os.environ.get("SPAWN_XODR")
+    if xodr:
+        road, lane, station = parse_spawn_xodr(xodr)
+        wp = map_.get_waypoint_xodr(road, lane, station)
+        if wp is None:
+            raise RuntimeError("SPAWN_XODR {} has no waypoint on map {}".format(xodr, map_.name))
+        loc = wp.transform.location
+        spawn_pt = carla.Transform(carla.Location(loc.x, loc.y, loc.z + 0.5), wp.transform.rotation)
+        logging.info("map %s: spawn at road %d lane %d s %.1f (SPAWN_XODR)", map_.name, road, lane, station)
+    else:
+        spawn_points = map_.get_spawn_points()
+        for i in range(len(spawn_points)):
+            waypt = map_.get_waypoint(spawn_points[i].location)
+            logging.debug(
+                "Spawn Point {}: road {} lane {} section {}".format(
+                    i, waypt.road_id, waypt.lane_id, waypt.section_id
+                )
             )
-        )
 
-    # Priority: SPAWN_INDEX env > "spawn_index" in the rig JSON > 0.
-    default_idx = int(config.get("spawn_index", 0))
-    idx = int(os.environ.get("SPAWN_INDEX", default_idx))
-    if not 0 <= idx < len(spawn_points):
-        raise IndexError(
-            "SPAWN_INDEX {} out of range: map {} has {} spawn points (valid 0..{})".format(
-                idx, map_.name, len(spawn_points), len(spawn_points) - 1
+        # Priority: SPAWN_INDEX env > "spawn_index" in the rig JSON > 0.
+        default_idx = int(config.get("spawn_index", 0))
+        idx = int(os.environ.get("SPAWN_INDEX", default_idx))
+        if not 0 <= idx < len(spawn_points):
+            raise IndexError(
+                "SPAWN_INDEX {} out of range: map {} has {} spawn points (valid 0..{})".format(
+                    idx, map_.name, len(spawn_points), len(spawn_points) - 1
+                )
             )
+        logging.info(
+            "map %s: using spawn index %d (rig default %d; override with SPAWN_INDEX)",
+            map_.name,
+            idx,
+            default_idx,
         )
-    logging.info(
-        "map %s: using spawn index %d (rig default %d; override with SPAWN_INDEX)",
-        map_.name,
-        idx,
-        default_idx,
-    )
-    spawn_pt = spawn_points[idx]
+        spawn_pt = spawn_points[idx]
 
     vehicle = world.spawn_actor(bp, spawn_pt, attach_to=None)
     _tune_ackermann_controller(vehicle)
