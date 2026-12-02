@@ -1,4 +1,5 @@
 find_package(OpenCV REQUIRED)
+find_package(GTest REQUIRED)
 
 add_executable(test_planning
         test_planning.cpp
@@ -29,3 +30,15 @@ target_link_libraries(test_planning
 #        planning
 #        ${OpenCV_LIBS}
 #)
+
+add_executable(test_planning_unit
+        test_longitudinal_idm.cpp
+        test_stop_latch.cpp
+)
+
+target_link_libraries(test_planning_unit
+        PRIVATE
+        planning
+        GTest::gtest
+        GTest::gtest_main
+)
