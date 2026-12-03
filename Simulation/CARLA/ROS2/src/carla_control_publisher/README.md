@@ -25,7 +25,7 @@ It subscribes to steering and throttle command topics and publishes correspondin
 
 CARLA does not light the hero by itself, so this node does it through the CARLA Python API:
 
-- Hazard lights: on while the Safety Island drives (`arbiter.choose_source`) and after a VisionPilot AEB (a command below -5.0 m/s²). They stay on until VisionPilot asks to accelerate again (`arbiter.hazard`).
+- Hazard lights: on from a Safety Island stop (`arbiter.choose_source`) or a VisionPilot AEB (a command below -5.0 m/s²) until the car drives off, that is, until its speed rises 1 m/s above the lowest speed since then (`arbiter.hazard`). adas-dashboard holds its AEB alert by the same rule.
 - Brake lights: on while CARLA applies a brake above 0.1 (`get_control().brake`), whoever commands it. The threshold hides the small brake that the speed controller applies to hold a speed.
 
 The node sets the lights only when they change. If CARLA is not reachable, it logs a warning and keeps publishing commands.

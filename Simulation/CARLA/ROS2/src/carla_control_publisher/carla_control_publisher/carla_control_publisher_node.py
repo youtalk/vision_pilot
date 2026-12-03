@@ -58,14 +58,15 @@ class CarlaControlPublisher(Node):
         # (possibly full-lock) command forever. See note below.
         self.last_cmd_time = self.get_clock().now()
 
-        # Hero lights: hazards while the Safety Island drives or after a
-        # VisionPilot AEB (arbiter.hazard), brake lights while CARLA really
-        # brakes. CARLA lights neither by itself. The lights never hold up a
-        # command: a CARLA error only logs, and set_light_state does not wait.
+        # Hero lights: hazards from a Safety Island stop or a VisionPilot AEB
+        # until the car drives off (arbiter.hazard), brake lights while CARLA
+        # really brakes. CARLA lights neither by itself. The lights never hold
+        # up a command: a CARLA error only logs, and set_light_state does not
+        # wait.
         self.declare_parameter('host', 'localhost')
         self.declare_parameter('port', 2000)
         self.vp_accel = 0.0
-        self.hazard_on = False
+        self.hazard_low = None  # lowest speed since the hazards came on, None = off
         self.hero = None
         self.light_bits = None
         try:
@@ -102,7 +103,7 @@ class CarlaControlPublisher(Node):
             self.update_lights(source)
 
     def update_lights(self, source):
-        self.hazard_on = hazard(source, self.vp_accel, self.hazard_on)
+        self.hazard_low = hazard(source, self.vp_accel, self.speed, self.hazard_low)
         if self.world is None:
             return
         try:
@@ -115,7 +116,7 @@ class CarlaControlPublisher(Node):
             # The brake of the last tick, from this client's snapshot: what the
             # Ackermann controller applied, not what was commanded.
             braking = self.hero.get_control().brake > BRAKE_LIGHT_MIN
-            bits = (BLINKERS if self.hazard_on else 0) | (BRAKE if braking else 0)
+            bits = (BLINKERS if self.hazard_low is not None else 0) | (BRAKE if braking else 0)
             if bits != self.light_bits:
                 self.hero.set_light_state(L(bits))
                 self.light_bits = bits
