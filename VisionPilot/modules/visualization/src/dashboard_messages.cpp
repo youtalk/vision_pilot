@@ -22,7 +22,6 @@ constexpr float kMaxX = 158.f;     // 150 m of path plus a truck length
 constexpr float kLeadPathM = 2.f;  // a lead candidate lies this close to the path
 constexpr float kLeadMaxScore = 25.f;
 constexpr double kTrajectoryWidthM = 2.3;
-constexpr float kMinSupport = 0.6f;  // of the waypoints' forward extent
 
 double r1(double v)
 {
@@ -100,17 +99,17 @@ json objects(
 
 json trajectory(double t_ms, const vf::LateralFusionEstimate & l, double rear_axle_m)
 {
-  // The ribbon ends with AutoSteer's waypoints. Past them the polynomial has no support, and a
-  // small change of the fit moves its far end by tens of meters. The waypoints are dense near the
-  // car, so the fit can keep only the first meters of a path that bends twice. Such a fit covers
-  // less than kMinSupport of the waypoints and is no path to show. That frame and a failed fit send
-  // no points, and the page then lets go of the ribbon.
-  const bool show = l.path_valid && l.path_x_max_m >= kMinSupport * l.path_points_x_max_m;
-  const int x_end = std::min(150, static_cast<int>(l.path_points_x_max_m));
+  // The span of the HUD's corridor (draw_path_corridor): from the nearest waypoint of the fit to
+  // the farthest, here with a point each meter. Outside that span the polynomial has no support. A
+  // small change of the fit moves its far end by tens of meters, and its near end sideways off the
+  // car. The page draws the way from the car to the first point. A failed fit sends no points, and
+  // the page then lets go of the ribbon.
   json pts = json::array();
-  for (int x = 1; show && x <= x_end; ++x) {
-    const double y = path_y(l, static_cast<float>(x));
-    if (std::isfinite(y)) pts.push_back({r2(x + rear_axle_m), r2(y)});
+  if (l.path_valid && l.path_x_max_m > l.path_x_min_m + 1.f) {
+    for (float x = std::max(0.5f, l.path_x_min_m); x <= l.path_x_max_m + 0.01f; x += 1.f) {
+      const double y = path_y(l, x);
+      if (std::isfinite(y)) pts.push_back({r2(x + rear_axle_m), r2(y)});
+    }
   }
   json m = envelope("trajectory", t_ms);
   m["frame"] = "ego";

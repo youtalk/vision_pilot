@@ -42,8 +42,6 @@ struct LateralFusionEstimate {
     // Forward extent of RANSAC inliers [m] — cap path visualization / MPC samples
     float path_x_min_m = 0.f;
     float path_x_max_m = 0.f;
-    // Forward extent of all projected waypoints [m], inliers or not
-    float path_points_x_max_m = 0.f;
 };
 
 // ─── LateralFusion ────────────────────────────────────────────────────────────
