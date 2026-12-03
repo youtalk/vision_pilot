@@ -47,6 +47,8 @@ LateralFusionEstimate LateralFusion::update(
     if (steer.valid) {
         const auto pts = project_waypoints(steer);
         est.path_points = static_cast<int>(pts.size());
+        for (const auto& p : pts)
+            est.path_points_x_max_m = std::max(est.path_points_x_max_m, p.x);
         if (!pts.empty())
             path = fit_ransac(pts);
     }
@@ -143,12 +145,13 @@ LateralFusionEstimate LateralFusion::update(
 
     // ── Step 7: Debug log ─────────────────────────────────────────────────────
     if (cfg_.debug) {
-        char path_buf[96], ad_buf[32];
+        char path_buf[128], ad_buf[32];
         if (path.valid)
             std::snprintf(path_buf, sizeof(path_buf),
-                          "raw_CTE=%.2fm  bias=%.2fm  corr=%.2fm  yaw=%.3frad  κ=%.4f  (%d pts, xmin=%.1fm)",
+                          "raw_CTE=%.2fm  bias=%.2fm  corr=%.2fm  yaw=%.3frad  κ=%.4f  (%d of %d pts, x=%.1f..%.1fm)",
                           path.cte_m, cfg_.cte_bias_m, path.cte_m - cfg_.cte_bias_m,
-                          path.yaw_rad, path.curvature, path.inliers, path.x_min_m);
+                          path.yaw_rad, path.curvature, path.inliers, est.path_points,
+                          path.x_min_m, path.x_max_m);
         else
             std::snprintf(path_buf, sizeof(path_buf), "(no path fit, %d pts)", est.path_points);
 
