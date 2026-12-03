@@ -1,0 +1,12 @@
+# Puts the CARLA bridge files of this tree into a shipped visionpilot:si.
+# rog-amd has no visionpilot:gpu-ros2 base for Dockerfile.si (run-d4.sh), so
+# this layer copies the changed files over the installed ones instead:
+# carla_control_publisher and the bridge launch file. Add a COPY line here
+# when another installed file changes. From Simulation/CARLA/ROS2/src:
+#   docker tag visionpilot:si visionpilot:si-prev
+#   docker build -t visionpilot:si --build-arg BASE=visionpilot:si-prev -f ../Dockerfile.si-update .
+ARG BASE=visionpilot:si
+FROM ${BASE}
+COPY . /ws/src/carla_bridge/
+COPY carla_control_publisher/carla_control_publisher/ /ws/install/carla_control_publisher/lib/python3.12/site-packages/carla_control_publisher/
+COPY carla_bridge_bringup/launch/carla_bridge.launch.py /ws/install/carla_bridge_bringup/share/carla_bridge_bringup/launch/
