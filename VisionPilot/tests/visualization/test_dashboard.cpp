@@ -99,6 +99,8 @@ vm::InferenceFrameResult sample_frame()
   r.cipo.distance_m = 50.f;
   r.lateral.path_valid = true;
   r.lateral.path_a = 0.0002f;  // y = 0.0002 x^2: 0.5 m left at 50 m, 2 m at 100 m
+  r.lateral.path_x_max_m = 150.f;
+  r.lateral.path_points_x_max_m = 150.f;
   return r;
 }
 
@@ -145,6 +147,18 @@ void test_frame()
   const json axle_pts = by_type(axle, "trajectory")["pts"];
   CHECK(axle_pts[0][0] == 2.4 && axle_pts[149][0] == 151.4);
   CHECK(std::abs(axle_pts[99][1].get<double>() - 2.0) < 0.01);
+
+  // The ribbon ends with the waypoints, also when the fit kept fewer of them.
+  r.lateral.path_points_x_max_m = 55.3f;
+  r.lateral.path_x_max_m = 47.f;
+  const json near =
+    by_type(vz::dashboard::frame(1150.0, r, Plan{}, test_H(), tracker, 0.0), "trajectory")["pts"];
+  CHECK(near.size() == 55 && near[54][0] == 55);
+  // A fit on the first meters of the waypoints is no path to show.
+  r.lateral.path_x_max_m = 15.2f;
+  CHECK(
+    by_type(vz::dashboard::frame(1160.0, r, Plan{}, test_H(), tracker, 0.0), "trajectory")["pts"]
+      .empty());
 
   r.lateral.path_valid = false;  // a failed fit clears the ribbon on the page
   const auto lost = vz::dashboard::frame(1200.0, r, Plan{0.0, {}, {}}, test_H(), tracker, 0.0);
