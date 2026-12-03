@@ -73,20 +73,23 @@ json objects(
     }
   }
 
+  // VisionPilot cannot tell the kind of a vehicle: the width rule of GroundBox::truck only
+  // guesses. So an object has no class and the size of a sedan, and the dashboard draws it
+  // as a sedan. A stack that knows the kind, such as Autoware, sends the class.
+  constexpr double kLengthM = 4.5;
+  constexpr double kHeightM = 1.5;
   json list = json::array();
   for (size_t i = 0; i < boxes.size(); ++i) {
     const GroundBox & g = boxes[i];
-    const double length = g.truck ? 10.0 : 4.5;
     const bool is_lead = static_cast<int>(i) == lead;
     json o = {
       {"id", ids[i]},
-      {"class", g.truck ? "truck" : "car"},
-      {"x", r2(g.x_rear + length / 2 + rear_axle_m)},
+      {"x", r2(g.x_rear + kLengthM / 2 + rear_axle_m)},
       {"y", r2(g.y)},
       {"yaw", 0.0},
-      {"length", length},
+      {"length", kLengthM},
       {"width", r2(g.width_m)},
-      {"height", g.truck ? 3.2 : 1.5},
+      {"height", kHeightM},
       {"lead", is_lead}};
     if (is_lead) o["distance_m"] = r2(r.cipo.distance_m);
     list.push_back(o);

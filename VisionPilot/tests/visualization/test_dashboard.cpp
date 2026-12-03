@@ -114,9 +114,14 @@ void test_frame()
 
   const json objs = by_type(msgs, "objects")["objects"];
   CHECK(objs.size() == 2);  // the horizon box is dropped
-  CHECK(objs[0]["class"] == "car" && objs[0]["lead"] == true && objs[0]["distance_m"] == 50.0);
+  CHECK(objs[0]["lead"] == true && objs[0]["distance_m"] == 50.0);
   CHECK(std::abs(objs[0]["x"].get<double>() - 52.25) < 0.01);  // rear face + half of 4.5 m
-  CHECK(objs[1]["class"] == "truck" && objs[1]["lead"] == false);
+  CHECK(objs[1]["lead"] == false);
+  // VisionPilot cannot tell the kind of a vehicle: no class, and the size of a sedan, also for
+  // the wide box that the width rule calls a truck. The dashboard draws such a box as a sedan.
+  for (const auto & o : objs) {
+    CHECK(!o.contains("class") && o["length"] == 4.5 && o["height"] == 1.5);
+  }
   CHECK(!objs[1].contains("distance_m") && objs[0]["id"] != objs[1]["id"]);
 
   const json traj = by_type(msgs, "trajectory");
