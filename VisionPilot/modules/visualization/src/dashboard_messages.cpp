@@ -2,6 +2,7 @@
 #include <visualization/box_projection.hpp>
 #include <visualization/dashboard_messages.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -98,11 +99,17 @@ json objects(
 
 json trajectory(double t_ms, const vf::LateralFusionEstimate & l, double rear_axle_m)
 {
-  // A failed fit sends no points, so the page clears the ribbon instead of keeping the last one.
+  // The span of the HUD's corridor (draw_path_corridor): from the nearest waypoint of the fit to
+  // the farthest, here with a point each meter. Outside that span the polynomial has no support. A
+  // small change of the fit moves its far end by tens of meters, and its near end sideways off the
+  // car. The page draws the way from the car to the first point. A failed fit sends no points, and
+  // the page then lets go of the ribbon.
   json pts = json::array();
-  for (int x = 1; l.path_valid && x <= 150; ++x) {
-    const double y = path_y(l, static_cast<float>(x));
-    if (std::isfinite(y)) pts.push_back({r2(x + rear_axle_m), r2(y)});
+  if (l.path_valid && l.path_x_max_m > l.path_x_min_m + 1.f) {
+    for (float x = std::max(0.5f, l.path_x_min_m); x <= l.path_x_max_m + 0.01f; x += 1.f) {
+      const double y = path_y(l, x);
+      if (std::isfinite(y)) pts.push_back({r2(x + rear_axle_m), r2(y)});
+    }
   }
   json m = envelope("trajectory", t_ms);
   m["frame"] = "ego";
