@@ -21,11 +21,22 @@ It subscribes to steering and throttle command topics and publishes correspondin
 | `/vehicle/throttle_cmd` | `std_msgs/msg/Float32` | Receives normalized throttle command input (-1.0 to 1.0). Negative is to reduce speed by braking|
 
 
+## **Hero lights**
+
+CARLA does not light the hero by itself, so this node does it through the CARLA Python API:
+
+- Hazard lights: on from a Safety Island stop (`arbiter.choose_source`) or a VisionPilot AEB (a command below -5.0 m/s²) until the car drives off, that is, until its speed rises 1 m/s above the lowest speed since then (`arbiter.hazard`). adas-dashboard holds its AEB alert by the same rule.
+- Brake lights: on while CARLA applies a brake above 0.1 (`get_control().brake`), whoever commands it. The threshold hides the small brake that the speed controller applies to hold a speed.
+
+The node sets the lights only when they change. If CARLA is not reachable, it logs a warning and keeps publishing commands.
+
 ## **Parameters**
 
 | Name | Type | Default | Description |
 |------|------|----------|-------------|
 | `publish_rate` | float | 10.0 Hz | Frequency at which control messages are published to CARLA. |
+| `host` | string | `localhost` | CARLA server host, for the hero lights. |
+| `port` | int | 2000 | CARLA server port, for the hero lights. |
 
 
 ## **Example Usage**
