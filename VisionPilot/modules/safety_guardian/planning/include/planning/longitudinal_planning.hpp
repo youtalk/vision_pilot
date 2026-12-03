@@ -14,6 +14,9 @@ public:
         // its box leaves the image. Stop where the gap is still measurable.
         double s0    = 12.0;   // minimum gap at standstill     (m)
         double delta = 4.0;    // free-road acceleration exponent
+        // false: cipo_v is the range rate and goes into the interaction term as it
+        // is. That was the behavior before the closing speed fix.
+        bool closing_speed = true;
         double mu = 0.2;
         double g = 9.81;
     };
