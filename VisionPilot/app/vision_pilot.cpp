@@ -108,7 +108,7 @@ int main(int argc, char** argv)
     ImagePreprocessor preprocessor;
     ve::OnnxEngine engine(cfg.engine);
     vm::InferencePipeline pipeline(engine, cfg.inference);
-    Planner planner(cfg.speed_limit, cfg.L);
+    Planner planner(cfg.speed_limit, cfg.L, cfg.standstill_gap_m, cfg.closing_speed);
     if (cfg.rrd_on) logging::Rerun::init(cfg.rrd_log);
 
     // ── Init visualization assets once based on mode ──────────────────────────
@@ -206,7 +206,9 @@ int main(int argc, char** argv)
             const bool has_cipo = r->cipo.valid && r->cipo.distance_m < D_MAX;
             // r->cipo.velocity_ms is relative speed (d_dot = v_lead - v_ego).
             // Therefore v_lead = v_ego + d_dot.
-            const double cipo_v = has_cipo ? std::max(0.0, ego_v + r->cipo.velocity_ms) : cfg.speed_limit;
+            const double cipo_v = !has_cipo ? cfg.speed_limit
+                : cfg.closing_speed ? std::max(0.0, ego_v + r->cipo.velocity_ms)
+                : r->cipo.velocity_ms;
             const double cipo_dist = r->cipo.distance_m;
 
             const double raw_cte = r->lateral.path_valid

@@ -44,6 +44,8 @@ struct Config {
 
     double speed_limit;
     double L;
+    double standstill_gap_m;  // the gap that the planner keeps to a stopped lead (m)
+    bool   closing_speed;     // false: the planner takes the range rate as the lead speed
 
     // Non-empty: the DRM driver name (rcar-vcon on the X5H). KmsDisplay then
     // shows every rendered frame on that device's connected DisplayPort monitor.

@@ -16,7 +16,7 @@ double LongitudinalPlanner::compute_acceleration(double kappa, double ego_v, boo
     // Closing speed: delta_v = ego_v - cipo_v
     // Positive when ego is closing in on lead (v_ego > v_lead), which increases s_star and triggers braking.
     // Negative when ego is slower than lead (gap opening), which shrinks dynamic_term.
-    double delta_v = has_cipo ? (ego_v - cipo_v) : 0.0;
+    double delta_v = !config_.closing_speed ? cipo_v : has_cipo ? (ego_v - cipo_v) : 0.0;
 
     // Wrap the dynamic term in max(0, …).
     // Without this, when v < lead_v, delta_v < 0 making dynamic_term

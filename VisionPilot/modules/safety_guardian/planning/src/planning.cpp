@@ -5,12 +5,16 @@
 // Spatial step size matching the spatial Lateral MPC horizon step (meters)
 constexpr double DS = 0.5;
 
-Planner::Planner(const double speed_limit, const double Lf)
+Planner::Planner(const double speed_limit, const double Lf, const double standstill_gap_m,
+                 const bool closing_speed)
     : L_(Lf)
+      , latch_arm_m_(standstill_gap_m + 3.0)
       , longitudinal_planner([&]
       {
           LongitudinalPlanner::Config c;
           c.speed_limit = speed_limit;
+          c.s0 = standstill_gap_m;
+          c.closing_speed = closing_speed;
           return c;
       }())
 {
@@ -54,10 +58,10 @@ Plan Planner::compute_plan(
     // Stop latch: once nearly stopped behind a close CIPO, keep braking even if
     // the camera loses the CIPO at close range. Release only when the CIPO is
     // tracked again, beyond the arm distance, and moving away.
-    constexpr double LATCH_ARM_M = 15.0;  // the standstill gap s0 (12 m) + 3 m
-    if (ego_v < 1.0 && has_cipo && cipo_distance < LATCH_ARM_M)
+    // The arm distance is the standstill gap + 3 m.
+    if (ego_v < 1.0 && has_cipo && cipo_distance < latch_arm_m_)
         stop_latched_ = true;
-    else if (stop_latched_ && has_cipo && cipo_distance > LATCH_ARM_M && cipo_v > 0.5)
+    else if (stop_latched_ && has_cipo && cipo_distance > latch_arm_m_ && cipo_v > 0.5)
         stop_latched_ = false;
     if (stop_latched_)
         acceleration = std::min(acceleration, -1.0);

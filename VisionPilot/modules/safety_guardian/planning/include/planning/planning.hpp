@@ -9,7 +9,11 @@
 
 class Planner {
 public:
-    Planner(double speed_limit, double Lf);
+    // standstill_gap_m: the gap to a stopped lead (m). The camera cannot measure a
+    // lead closer than about 8 m, so 12 m stops where the gap is still measurable.
+    // closing_speed: false takes cipo_v as the range rate, as before the closing
+    // speed fix. See vision_pilot.conf.
+    Planner(double speed_limit, double Lf, double standstill_gap_m = 12.0, bool closing_speed = true);
 
     // Unified longitudinal + lateral plan.
     //
@@ -42,6 +46,7 @@ public:
 
 private:
     double L_;            // Front-axle to CoG (m)
+    double latch_arm_m_;  // the stop latch arms below this gap (m)
 
     // LongitudinalPlanner::Config cfg_;
     LongitudinalPlanner         longitudinal_planner;

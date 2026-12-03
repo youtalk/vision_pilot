@@ -171,6 +171,15 @@ Config load_vision_pilot_config()
 
     cfg.speed_limit = parse_double(optional(kv, "speed_limit", ""), "speed_limit");
     cfg.L = parse_double(optional(kv, "L", ""), "L");
+    // The defaults are the values for a closed loop with a camera only. A source
+    // that does not follow the commands (recorded clips) sets 2.0 for the two
+    // numbers and false for the closing speed.
+    cfg.standstill_gap_m = parse_double(
+        optional(kv, "planner.standstill_gap_m", "12.0"), "planner.standstill_gap_m");
+    cfg.inference.long_fusion.process_noise_dist_m = static_cast<float>(parse_double(
+        optional(kv, "fusion.process_noise_dist_m", "0.3"), "fusion.process_noise_dist_m"));
+    cfg.closing_speed = parse_bool(
+        optional(kv, "planner.closing_speed", "true"), "planner.closing_speed");
 
     cfg.kms_display = optional(kv, "kms_display", "");
     cfg.visualization_on = parse_bool(optional(kv, "visualization_on", "false"), "visualization_on");
