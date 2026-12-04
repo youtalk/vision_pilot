@@ -63,6 +63,7 @@ class CarlaControlPublisher(Node):
         self.driver_wait = False  # a car beside the ego holds the turn back
         self.driver_lanes = driver.allowed_lanes(os.environ.get("DRIVER_LANES", ""))
         self.driver_settle_t0 = 0.0
+        self.driver_calm_t0 = 0.0  # VisionPilot's own angle is calm since then
         self.map = None
         self.driver_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.driver_sock.setblocking(False)
@@ -173,7 +174,10 @@ class CarlaControlPublisher(Node):
         hand = self.driver_hand is not None
         if not hand and self.driver_mode == "hand":
             self.driver_settle_t0 = now
-        self.driver_mode = driver.next_mode(self.driver_mode, hand, now - self.driver_settle_t0, offset, heading)
+        if self.driver_mode == "vp" or not driver.calm(self.steering_angle_cmd, self.speed, kappa):
+            self.driver_calm_t0 = now
+        self.driver_mode = driver.next_mode(self.driver_mode, hand, now - self.driver_settle_t0, offset, heading,
+                                            now - self.driver_calm_t0)
         if self.driver_mode == "vp":
             return None
         fwd, rgt = tf.get_forward_vector(), tf.get_right_vector()

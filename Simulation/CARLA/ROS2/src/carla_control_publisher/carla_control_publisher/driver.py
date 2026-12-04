@@ -9,7 +9,10 @@ center of a lane. Its modes:
 - hand: the turn asks for a heading away from the lane, SLIDE_DEG at the full turn. So
   the car moves sideways at a steady rate, and at turn 0 it drives along the lane.
 - settle: the hand let go. The car goes to the center of the nearest lane.
-- vp: the car is in the center and drives along the lane. VisionPilot steers again.
+- vp: the car is in the center and drives along the lane, and VisionPilot's own angle is
+  calm. VisionPilot steers again. Its estimate of the lane offset swings for about 3 s
+  after the car entered a new lane (digital twin, 2026-12-04: a car that went back to
+  VisionPilot in the center after 2.2 s was thrown 2.3 m to the side).
 
 The driver never turns toward a car beside the ego, and it brings a car that left the
 lanes back: the driving lanes, or only the lanes of DRIVER_LANES. VisionPilot keeps the
@@ -24,8 +27,12 @@ WHEELBASE_M = 2.85  # Lincoln MKZ
 SLIDE_DEG = 4.0  # the heading from the lane at the full turn: 1.4 m/s sideways at 20 m/s
 TAU_SEC = 0.5  # the heading follows the turn with this time constant
 SETTLE_SEC = 1.5  # the settle aims at the center line this far ahead
-DONE_M = 0.15  # VisionPilot gets the car back this near the center line,
-DONE_DEG = 0.5  # with this heading from the lane or less,
+# VisionPilot gets the car back this near the center line. In a curve, the settle and
+# VisionPilot both drive about 0.3 m beside it.
+DONE_M = 0.4
+DONE_DEG = 1.0  # with this heading from the lane or less,
+CALM_ACCEL = 1.0  # m/s^2: while its own angle asks for less than this beside the lane's curve
+CALM_SEC = 1.0  # for this long (a swinging angle crosses that band in 0.2 s),
 SETTLE_MAX_SEC = 10.0  # or after this time
 # A car beside the ego: from this far behind its center to this far ahead, in the next lane.
 BESIDE_BEHIND_M = 30.0
@@ -48,13 +55,20 @@ def hand_turn(datagrams, now, last):
     return last if last is not None and now - last[1] <= FRESH_SEC else None
 
 
-def next_mode(mode, hand, settle_sec, offset_m, heading_deg):
-    """hand: a hand is on the wheel. settle_sec: the time since it let go."""
+def calm(vp_angle, speed, kappa):
+    """VisionPilot's own tire angle is near the angle of the lane's curve."""
+    return abs(vp_angle - math.atan(WHEELBASE_M * kappa)) * max(speed, 1.0) ** 2 / WHEELBASE_M < CALM_ACCEL
+
+
+def next_mode(mode, hand, settle_sec, offset_m, heading_deg, calm_sec):
+    """hand: a hand is on the wheel. settle_sec: the time since it let go. calm_sec: for
+    how long VisionPilot's angle is calm."""
     if hand:
         return "hand"
     if mode == "vp" or settle_sec > SETTLE_MAX_SEC:
         return "vp"
-    return "vp" if abs(offset_m) < DONE_M and abs(heading_deg) < DONE_DEG else "settle"
+    done = abs(offset_m) < DONE_M and abs(heading_deg) < DONE_DEG and calm_sec >= CALM_SEC
+    return "vp" if done else "settle"
 
 
 def settle_turn(offset_m, speed):

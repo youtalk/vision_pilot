@@ -39,7 +39,7 @@ The turn does not go to the tires as it is. VisionPilot's lateral controller is 
 - `hand`: the turn sets the heading of the car from the lane, 4 degrees at the full turn. So the car moves sideways at a steady rate, 1.4 m/s at 20 m/s.
 - `wait`: as `hand`, but a car is beside the ego on the side of the turn, so the car stays in its lane.
 - `settle`: the hand let go. The car goes to the center of the nearest lane.
-- `vp`: the car is within 0.15 m of the center and within 0.5 degrees of the lane, or the settle took more than 10 s. VisionPilot steers again.
+- `vp`: the car is within 0.4 m of the center and within 1 degree of the lane, and VisionPilot's own angle was calm for 1 s (it asks for less than 1 m/s² beside the curve of the lane). VisionPilot steers again. Its estimate of the lane offset swings for about 3 s after the car entered a new lane, so the center alone is not enough. After 10 s of settle, VisionPilot steers again in any case.
 
 The driver adds 2 m/s² of lateral acceleration at most. It brings a car that left the lanes back. With the environment variable `DRIVER_LANES` (for example `-2,-3`), only these lane ids count as lanes. A Safety Island stop wins over the wheel. The wheel needs the CARLA connection of the hero lights.
 

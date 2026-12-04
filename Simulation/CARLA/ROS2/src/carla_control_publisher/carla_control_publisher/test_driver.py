@@ -19,14 +19,23 @@ def test_hand_turn_ends_at_once_when_the_page_says_that_the_hand_let_go():
 
 
 def test_modes_hand_then_settle_then_visionpilot_in_the_center():
-    assert d.next_mode("vp", False, 0.0, 0.0, 0.0) == "vp"
-    assert d.next_mode("vp", True, 0.0, 0.0, 0.0) == "hand"
-    assert d.next_mode("hand", False, 0.0, 1.2, 0.0) == "settle"
-    assert d.next_mode("settle", False, 2.0, 0.2, 0.1) == "settle"   # not near enough
-    assert d.next_mode("settle", False, 2.0, 0.1, 0.8) == "settle"   # not along the lane
-    assert d.next_mode("settle", False, 2.0, -0.1, 0.3) == "vp"
-    assert d.next_mode("settle", False, 10.1, 1.0, 0.0) == "vp"      # the time limit
-    assert d.next_mode("settle", True, 2.0, 1.0, 0.0) == "hand"
+    assert d.next_mode("vp", False, 0.0, 0.0, 0.0, 9.0) == "vp"
+    assert d.next_mode("vp", True, 0.0, 0.0, 0.0, 9.0) == "hand"
+    assert d.next_mode("hand", False, 0.0, 1.2, 0.0, 9.0) == "settle"
+    assert d.next_mode("settle", False, 2.0, 0.5, 0.1, 9.0) == "settle"   # not near enough
+    assert d.next_mode("settle", False, 2.0, 0.1, 1.2, 9.0) == "settle"   # not along the lane
+    assert d.next_mode("settle", False, 2.0, -0.3, 0.3, 0.9) == "settle"  # VisionPilot not calm for long enough
+    assert d.next_mode("settle", False, 2.0, -0.3, 0.3, 1.0) == "vp"
+    assert d.next_mode("settle", False, 10.1, 1.0, 0.0, 0.0) == "vp"      # the time limit
+    assert d.next_mode("settle", True, 2.0, 1.0, 0.0, 9.0) == "hand"
+
+
+def test_visionpilot_is_calm_near_the_angle_of_the_curve():
+    curve = math.atan(d.WHEELBASE_M * 0.002)
+    assert d.calm(0.002, 20.0, 0.0) and d.calm(curve + 0.002, 20.0, 0.002)
+    assert not d.calm(0.05, 20.0, 0.0)       # the twin, 0.2 s after the car went back too early
+    assert not d.calm(curve - 0.01, 20.0, 0.002)
+    assert d.calm(0.015, 12.0, 0.0) and not d.calm(0.015, 20.0, 0.0)   # the same angle is harder at speed
 
 
 def test_no_turn_toward_a_car_beside_the_ego():
@@ -60,10 +69,10 @@ def simulate(mode, turn_at, seconds, offset=0.0, heading=0.0, speed=20.0, others
         on_road = lanes[0] - 0.5 < offset / lane_m < lanes[1] + 0.5
         off = offset - lane * lane_m
         was = mode
-        mode = d.next_mode(mode, turn is not None, t - settle_t0, off, heading)
+        mode = d.next_mode(mode, turn is not None, t - settle_t0, off, heading, 9.0)
         if mode == "settle" and was != "settle":
             settle_t0 = t
-            mode = d.next_mode(mode, False, 0.0, off, heading)
+            mode = d.next_mode(mode, False, 0.0, off, heading, 9.0)
         angle = 0.0 if mode == "vp" else d.steer(mode, turn or 0.0, speed, off, heading, 0.0, on_road, others)[0]
         heading += math.degrees(speed / d.WHEELBASE_M * math.tan(late)) * 0.1
         offset += speed * math.sin(math.radians(heading)) * 0.1
@@ -78,7 +87,7 @@ def test_a_lane_change_by_hand_ends_in_the_center_of_the_next_lane():
     assert max(abs(h) for _, _, h in run) < d.SLIDE_DEG + 1.0
     left = next(i for i, (m, _, _) in enumerate(run) if m == "settle")
     back = next(i for i, (m, _, _) in enumerate(run) if i > left and m == "vp")
-    assert back / 10 < 9.0
+    assert back / 10 < 8.0
     assert abs(run[back][1] + 3.85) < d.DONE_M and abs(run[back][2]) < d.DONE_DEG
 
 
