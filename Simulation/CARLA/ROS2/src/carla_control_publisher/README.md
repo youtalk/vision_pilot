@@ -30,6 +30,19 @@ CARLA does not light the hero by itself, so this node does it through the CARLA 
 
 The node sets the lights only when they change. If CARLA is not reachable, it logs a warning and keeps publishing commands.
 
+## **Steering wheel of the demo console**
+
+A person can steer the hero with the steering wheel of the demo console, while VisionPilot keeps the speed. The console server sends the turn of the wheel as UDP datagrams to `127.0.0.1:<driver_port>`: a number from -1 (full left) to 1 while a hand holds the wheel, and `r` after it let go. The node answers each datagram with the mode of its driver.
+
+The turn does not go to the tires as it is. VisionPilot's lateral controller is made for a car near the center of its lane. At 20 m/s it answers an offset of 1.2 m with the full lock, so the car cannot go back to VisionPilot at any place. The driver (`driver.py`) uses the CARLA map and has these modes:
+
+- `hand`: the turn sets the heading of the car from the lane, 4 degrees at the full turn. So the car moves sideways at a steady rate, 1.4 m/s at 20 m/s.
+- `wait`: as `hand`, but a car is beside the ego on the side of the turn, so the car stays in its lane.
+- `settle`: the hand let go. The car goes to the center of the nearest lane.
+- `vp`: the car is within 0.15 m of the center and within 0.5 degrees of the lane, or the settle took more than 10 s. VisionPilot steers again.
+
+The driver adds 2 m/s² of lateral acceleration at most. It brings a car that left the lanes back. With the environment variable `DRIVER_LANES` (for example `-2,-3`), only these lane ids count as lanes. A Safety Island stop wins over the wheel. The wheel needs the CARLA connection of the hero lights.
+
 ## **Parameters**
 
 | Name | Type | Default | Description |
@@ -37,6 +50,7 @@ The node sets the lights only when they change. If CARLA is not reachable, it lo
 | `publish_rate` | float | 10.0 Hz | Frequency at which control messages are published to CARLA. |
 | `host` | string | `localhost` | CARLA server host, for the hero lights. |
 | `port` | int | 2000 | CARLA server port, for the hero lights. |
+| `driver_port` | int | 8073 | UDP port on 127.0.0.1 for the steering wheel of the demo console. |
 
 
 ## **Example Usage**
