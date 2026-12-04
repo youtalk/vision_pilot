@@ -73,7 +73,8 @@ def simulate(mode, turn_at, seconds, offset=0.0, heading=0.0, speed=20.0, others
         if mode == "settle" and was != "settle":
             settle_t0 = t
             mode = d.next_mode(mode, False, 0.0, off, heading, 9.0)
-        angle = 0.0 if mode == "vp" else d.steer(mode, turn or 0.0, speed, off, heading, 0.0, on_road, others)[0]
+        room = (lane > lanes[0], lane < lanes[1])
+        angle = 0.0 if mode == "vp" else d.steer(mode, turn or 0.0, speed, off, heading, 0.0, on_road, others, room)[0]
         heading += math.degrees(speed / d.WHEELBASE_M * math.tan(late)) * 0.1
         offset += speed * math.sin(math.radians(heading)) * 0.1
         late = angle
@@ -97,10 +98,25 @@ def test_a_hand_that_lets_go_on_the_lane_line_gets_a_lane_center():
     assert abs(offset) < d.DONE_M and abs(heading) < d.DONE_DEG
 
 
-def test_a_hand_that_holds_the_full_turn_cannot_leave_the_lanes_far():
-    # One lane to the left only: the driver brings the car back at the edge.
+def test_a_hand_that_holds_the_full_turn_stays_in_the_last_lane():
+    # One lane to the left only: the car goes to it and then stays EDGE_M beside its center line.
     run = simulate("vp", lambda t: -1.0, 20.0)
-    assert min(o for _, o, _ in run) > -(1.5 * 3.85 + 1.0)
+    assert min(o for _, o, _ in run) > -(3.85 + d.EDGE_M + 0.3)
+    assert abs(run[-1][1] + 3.85 + d.EDGE_M) < 0.1
+
+
+def test_edge_turn_only_limits_the_side_with_no_lane():
+    assert d.edge_turn(1.0, 0.0, (True, False)) == 1.0
+    assert d.edge_turn(1.0, d.EDGE_M / 2, (True, False)) == 0.5
+    assert d.edge_turn(1.0, d.EDGE_M * 1.25, (True, False)) == -0.25   # past the limit: back
+    assert d.edge_turn(-1.0, d.EDGE_M + 0.2, (True, False)) == -1.0
+    assert d.edge_turn(-1.0, -d.EDGE_M, (False, True)) == 0.0
+    assert d.edge_turn(1.0, 1.5, (True, True)) == 1.0
+
+
+def test_a_car_out_of_the_lanes_comes_back():
+    run = simulate("hand", lambda t: -1.0, 8.0, offset=-(1.5 * 3.85 + 0.5))
+    assert run[-1][1] > -(3.85 + d.EDGE_M + 0.3)
 
 
 def test_the_car_stays_in_its_lane_while_a_car_is_beside_it():

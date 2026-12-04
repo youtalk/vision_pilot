@@ -162,6 +162,11 @@ class CarlaControlPublisher(Node):
             if side is None:
                 break
             lane = side
+        def usable(side):  # a lane to go to: of this direction, and one that the wheel can use
+            return (side is not None and side.lane_type == carla.LaneType.Driving
+                    and side.lane_id * lane.lane_id > 0
+                    and (not self.driver_lanes or side.lane_id in self.driver_lanes))
+        room = (usable(lane.get_left_lane()), usable(lane.get_right_lane()))
         center, right = lane.transform.location, lane.transform.get_right_vector()
         offset = (loc.x - center.x) * right.x + (loc.y - center.y) * right.y
 
@@ -188,7 +193,7 @@ class CarlaControlPublisher(Node):
                 others.append(((o.x - loc.x) * fwd.x + (o.y - loc.y) * fwd.y,
                                (o.x - loc.x) * rgt.x + (o.y - loc.y) * rgt.y))
         angle, self.driver_wait = driver.steer(self.driver_mode, self.driver_hand[0] if hand else 0.0, self.speed,
-                                               offset, heading, kappa, on_road, others)
+                                               offset, heading, kappa, on_road, others, room)
         return angle
 
     def try_publish(self):

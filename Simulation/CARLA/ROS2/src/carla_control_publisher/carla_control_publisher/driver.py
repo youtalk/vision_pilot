@@ -14,8 +14,9 @@ center of a lane. Its modes:
   after the car entered a new lane (digital twin, 2026-12-04: a car that went back to
   VisionPilot in the center after 2.2 s was thrown 2.3 m to the side).
 
-The driver never turns toward a car beside the ego, and it brings a car that left the
-lanes back: the driving lanes, or only the lanes of DRIVER_LANES. VisionPilot keeps the
+The driver never turns toward a car beside the ego. It does not leave the lanes: the
+driving lanes of its direction, or only the lanes of DRIVER_LANES. It brings back a car
+that is out of them. VisionPilot keeps the
 speed in every mode. Angles are positive to the right.
 """
 import math
@@ -39,6 +40,7 @@ BESIDE_BEHIND_M = 30.0
 BESIDE_AHEAD_M = 12.0
 BESIDE_NEAR_M = 1.0
 BESIDE_FAR_M = 5.5
+EDGE_M = 0.8  # with no lane on that side, the hand gets the car this far from the center line
 
 
 def hand_turn(datagrams, now, last):
@@ -97,11 +99,24 @@ def tire_angle(turn, speed, heading_deg, kappa):
     return math.atan(WHEELBASE_M * kappa) + max(-limit, min(limit, add))
 
 
-def steer(mode, turn, speed, offset_m, heading_deg, kappa, on_road, others):
+def edge_turn(turn, offset_m, room):
+    """Less turn toward a side with no lane to go to, and none at EDGE_M from the center
+    line: the car comes near the line of the road edge and does not cross it.
+    room: (a lane is on the left, a lane is on the right)."""
+    if turn < 0 and not room[0]:
+        return max(turn, min(1.0, -1.0 - offset_m / EDGE_M))  # past EDGE_M: back toward the center
+    if turn > 0 and not room[1]:
+        return min(turn, max(-1.0, 1.0 - offset_m / EDGE_M))
+    return turn
+
+
+def steer(mode, turn, speed, offset_m, heading_deg, kappa, on_road, others, room=(True, True)):
     """The tire angle in mode hand or settle, and True if a car beside the ego holds the
     turn back. turn: of the hand, used in mode hand while the car is in a lane."""
     if mode != "hand" or not on_road:
         turn = settle_turn(offset_m, speed)
+    else:
+        turn = edge_turn(turn, offset_m, room)
     clear = clear_turn(turn, others)
     return tire_angle(clear, speed, heading_deg, kappa), clear != turn
 
