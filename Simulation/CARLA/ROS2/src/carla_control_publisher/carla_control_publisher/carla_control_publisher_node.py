@@ -1,3 +1,7 @@
+import math
+import os
+import socket
+
 import carla
 import rclpy
 from rclpy.node import Node
@@ -6,6 +10,7 @@ from ackermann_msgs.msg import AckermannDriveStamped
 from autoware_control_msgs.msg import Control
 from std_msgs.msg import Float64
 
+from . import driver
 from .arbiter import clamp_accel, choose_source, hazard
 
 L = carla.VehicleLightState
@@ -47,6 +52,26 @@ class CarlaControlPublisher(Node):
         self.si_rx_time = None
         self.si_cmd = None
 
+        # The steering wheel of the demo console: a person steers, VisionPilot
+        # keeps the speed (driver.py). The console server sends the turn of the
+        # wheel as UDP datagrams to this port, and gets the mode of the driver
+        # back. Only this host can send. The wheel needs the CARLA client of
+        # the hero lights. A Safety Island stop wins over it.
+        self.declare_parameter('driver_port', 8073)
+        self.driver_hand = None  # (turn, receive time) while a hand is on the wheel
+        self.driver_mode = "vp"
+        self.driver_wait = False  # a car beside the ego holds the turn back
+        self.driver_lanes = driver.allowed_lanes(os.environ.get("DRIVER_LANES", ""))
+        self.driver_settle_t0 = 0.0
+        self.driver_calm_t0 = 0.0  # VisionPilot's own angle is calm since then
+        self.map = None
+        self.driver_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.driver_sock.setblocking(False)
+        try:
+            self.driver_sock.bind(('127.0.0.1', self.get_parameter('driver_port').value))
+        except OSError as e:
+            self.get_logger().warning(f'no steering wheel input: {e}')
+
         # Publish only once BOTH a fresh steering and a fresh throttle have
         # arrived. Each planning cycle in VisionPilot emits one steering + one
         # throttle together, so this fires once per cycle, at the planner's own
@@ -83,7 +108,8 @@ class CarlaControlPublisher(Node):
         cmd = AckermannDriveStamped()
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.header.frame_id = 'hero'
-        cmd.drive.steering_angle = float(self.steering_angle_cmd)  # radians
+        driver_angle = self.driver_steer()
+        cmd.drive.steering_angle = float(self.steering_angle_cmd if driver_angle is None else driver_angle)  # radians
         cmd.drive.steering_angle_velocity = 0.0
         cmd.drive.speed = v
         cmd.drive.acceleration = self.acceleration
@@ -92,12 +118,99 @@ class CarlaControlPublisher(Node):
 
         # self.last_cmd_time = now
 
+    def driver_read(self):
+        """Take the wheel's datagrams. Returns the page to answer, or None."""
+        datagrams, sender = [], None
+        try:
+            while True:
+                data, sender = self.driver_sock.recvfrom(64)
+                datagrams.append(data)
+        except OSError:  # nothing more to read, or no socket
+            pass
+        now = self.get_clock().now().nanoseconds * 1e-9
+        self.driver_hand = driver.hand_turn(datagrams, now, self.driver_hand)
+        return sender
+
+    def driver_steer(self):
+        """The tire angle of the console's driver, or None while VisionPilot steers."""
+        if self.driver_hand is None and self.driver_mode == "vp":
+            return None
+        if self.hero is None or self.map is None:
+            self.driver_mode = "vp"
+            return None
+        try:
+            return self.driver_angle(self.get_clock().now().nanoseconds * 1e-9)
+        except Exception as e:  # any CARLA error: VisionPilot keeps the wheel
+            self.driver_mode = "vp"
+            self.get_logger().warning(f'steering wheel: {e}', throttle_duration_sec=10.0)
+            return None
+
+    def driver_angle(self, now):
+        tf = self.hero.get_transform()
+        loc = tf.location
+        lane = self.map.get_waypoint(loc, project_to_road=True, lane_type=carla.LaneType.Driving)
+        on_road = self.map.get_waypoint(loc, project_to_road=False, lane_type=carla.LaneType.Driving) is not None
+        # In a lane that the wheel cannot use, the car is off the road, and the
+        # nearest lane that it can use is the one to go back to.
+        for _ in range(3):
+            if not self.driver_lanes or lane.lane_id in self.driver_lanes:
+                break
+            on_road = False
+            toward = min(self.driver_lanes, key=lambda i: abs(i - lane.lane_id))
+            # On one carriageway, a lane farther from the center of the road is to the right.
+            side = lane.get_right_lane() if abs(toward) > abs(lane.lane_id) else lane.get_left_lane()
+            if side is None:
+                break
+            lane = side
+        def usable(side):  # a lane to go to: of this direction, and one that the wheel can use
+            return (side is not None and side.lane_type == carla.LaneType.Driving
+                    and side.lane_id * lane.lane_id > 0
+                    and (not self.driver_lanes or side.lane_id in self.driver_lanes))
+        room = (usable(lane.get_left_lane()), usable(lane.get_right_lane()))
+        center, right = lane.transform.location, lane.transform.get_right_vector()
+        offset = (loc.x - center.x) * right.x + (loc.y - center.y) * right.y
+
+        def turned(yaw):  # degrees to the right of the lane, -180..180
+            return (yaw - lane.transform.rotation.yaw + 180.0) % 360.0 - 180.0
+        heading = turned(tf.rotation.yaw)
+        ahead = lane.next(10.0)
+        kappa = math.radians(turned(ahead[0].transform.rotation.yaw)) / 10.0 if ahead else 0.0
+
+        hand = self.driver_hand is not None
+        if not hand and self.driver_mode == "hand":
+            self.driver_settle_t0 = now
+        if self.driver_mode == "vp" or not driver.calm(self.steering_angle_cmd, self.speed, kappa):
+            self.driver_calm_t0 = now
+        self.driver_mode = driver.next_mode(self.driver_mode, hand, now - self.driver_settle_t0, offset, heading,
+                                            now - self.driver_calm_t0)
+        if self.driver_mode == "vp":
+            return None
+        fwd, rgt = tf.get_forward_vector(), tf.get_right_vector()
+        others = []
+        for actor in self.world.get_actors().filter('vehicle.*'):
+            if actor.id != self.hero.id:
+                o = actor.get_location()
+                others.append(((o.x - loc.x) * fwd.x + (o.y - loc.y) * fwd.y,
+                               (o.x - loc.x) * rgt.x + (o.y - loc.y) * rgt.y))
+        angle, self.driver_wait = driver.steer(self.driver_mode, self.driver_hand[0] if hand else 0.0, self.speed,
+                                               offset, heading, kappa, on_road, others, room)
+        return angle
+
     def try_publish(self):
         if self.have_steering and self.have_throttle:
             now = self.get_clock().now().nanoseconds * 1e-9
             source = choose_source(now, self.si_rx_time)
+            page = self.driver_read()
             if source == "vp":
                 self.publish_control()
+            else:
+                self.driver_hand, self.driver_mode = None, "vp"  # the stop ends the hand's turn
+            if page is not None:
+                try:
+                    wait = self.driver_wait and self.driver_mode == "hand"
+                    self.driver_sock.sendto(b"wait" if wait else self.driver_mode.encode(), page)
+                except OSError:
+                    pass
             self.have_steering = False
             self.have_throttle = False
             self.update_lights(source)
@@ -113,6 +226,7 @@ class CarlaControlPublisher(Node):
                 self.light_bits = None
                 if self.hero is None:
                     return
+                self.map = self.world.get_map()  # for the steering wheel
             # The brake of the last tick, from this client's snapshot: what the
             # Ackermann controller applied, not what was commanded.
             braking = self.hero.get_control().brake > BRAKE_LIGHT_MIN
